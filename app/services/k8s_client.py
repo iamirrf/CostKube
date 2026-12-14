@@ -120,7 +120,7 @@ class KubernetesClient:
 
             return list(namespace_usage.values())
 
-        except ApiException as e:
+        except (ApiException, ValueError) as e:
             print(f"Error fetching metrics: {e}")
             return None
 
