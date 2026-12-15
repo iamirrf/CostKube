@@ -198,6 +198,6 @@ class KubernetesClient:
 
             return pod_usage
 
-        except ApiException as e:
+        except (ApiException, ValueError) as e:
             print(f"Error fetching pod metrics: {e}")
             return None
