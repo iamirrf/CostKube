@@ -46,7 +46,16 @@ class KubernetesClient:
         print("✅ Kubernetes client initialized successfully")
 
     def get_namespace_usage(self) -> Optional[List[Dict[str, Any]]]:
-        """Get CPU and memory usage per namespace from metrics API or simulated cluster"""
+        """Get CPU and memory usage per namespace from metrics API or simulated cluster.
+
+        Quantities arrive as Kubernetes resource strings and are normalised
+        here: CPU ends up in millicores (the n and u suffixes are scaled up,
+        m is already millicores, a bare number is whole cores) and memory
+        ends up in bytes (Ki, Mi, Gi, Ti and Pi are scaled up, a bare number
+        is already bytes). Returns None when the metrics call fails or a
+        quantity string cannot be parsed, so callers can show an empty state
+        instead of crashing on one bad pod.
+        """
         # Use simulated cluster if available
         if self.simulated_cluster:
             return self.simulated_cluster.get_namespace_usage()
@@ -125,7 +134,12 @@ class KubernetesClient:
             return None
 
     def get_pod_usage(self) -> Optional[List[Dict[str, Any]]]:
-        """Get CPU and memory usage per pod from metrics API or simulated cluster"""
+        """Get CPU and memory usage per pod from metrics API or simulated cluster.
+
+        Uses the same quantity normalisation as get_namespace_usage: CPU in
+        millicores, memory in bytes. Returns None on the same conditions, a
+        failed metrics call or an unparsable quantity string.
+        """
         # Use simulated cluster if available
         if self.simulated_cluster:
             return self.simulated_cluster.get_pod_usage()
