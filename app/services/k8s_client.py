@@ -7,6 +7,47 @@ from kubernetes.client.rest import ApiException
 from app.services.simulated_k8s import SimulatedKubernetesCluster
 
 
+def _parse_cpu_mcores(cpu_str: str) -> float:
+    """Normalise one Kubernetes CPU quantity string to millicores.
+
+    The n and u suffixes scale up, m is already millicores, and a bare
+    number is whole cores. Raises ValueError on a malformed string, which
+    the callers already catch beside ApiException.
+    """
+    if cpu_str.endswith("n"):
+        # Convert nanocores to millicores
+        return int(cpu_str[:-1]) / 1000000
+    if cpu_str.endswith("u"):
+        # Convert microcores to millicores
+        return int(cpu_str[:-1]) / 1000
+    if cpu_str.endswith("m"):
+        # Already in millicores
+        return int(cpu_str[:-1])
+    # Cores to millicores
+    return float(cpu_str) * 1000
+
+
+def _parse_memory_bytes(mem_str: str) -> int:
+    """Normalise one Kubernetes memory quantity string to bytes.
+
+    Ki, Mi, Gi, Ti and Pi scale up by powers of 1024, and a bare number is
+    already bytes. Raises ValueError on a malformed string, which the
+    callers already catch beside ApiException.
+    """
+    if mem_str.endswith("Ki"):
+        return int(mem_str[:-2]) * 1024
+    if mem_str.endswith("Mi"):
+        return int(mem_str[:-2]) * 1024 * 1024
+    if mem_str.endswith("Gi"):
+        return int(mem_str[:-2]) * 1024 * 1024 * 1024
+    if mem_str.endswith("Ti"):
+        return int(mem_str[:-2]) * 1024 * 1024 * 1024 * 1024
+    if mem_str.endswith("Pi"):
+        return int(mem_str[:-2]) * 1024 * 1024 * 1024 * 1024 * 1024
+    # Assume bytes
+    return int(mem_str)
+
+
 class KubernetesClient:
     def __init__(self):
         self.api_client = None
@@ -85,45 +126,11 @@ class KubernetesClient:
                 for container in pod_item.get("containers", []):
                     usage = container.get("usage", {})
 
-                    # Process CPU usage
-                    cpu_str = usage.get("cpu", "0")
-                    if cpu_str.endswith("n"):
-                        # Convert nanocores to millicores
-                        cpu_mcores = int(cpu_str[:-1]) / 1000000
-                    elif cpu_str.endswith("u"):
-                        # Convert microcores to millicores
-                        cpu_mcores = int(cpu_str[:-1]) / 1000
-                    elif cpu_str.endswith("m"):
-                        # Already in millicores
-                        cpu_mcores = int(cpu_str[:-1])
-                    else:
-                        # Cores to millicores
-                        cpu_mcores = float(cpu_str) * 1000
+                    cpu_mcores = _parse_cpu_mcores(usage.get("cpu", "0"))
 
                     namespace_usage[namespace]["cpu_mcores"] += cpu_mcores
 
-                    # Process memory usage
-                    mem_str = usage.get("memory", "0")
-                    if mem_str.endswith("Ki"):
-                        # Convert kibibytes to bytes
-                        memory_bytes = int(mem_str[:-2]) * 1024
-                    elif mem_str.endswith("Mi"):
-                        # Convert mebibytes to bytes
-                        memory_bytes = int(mem_str[:-2]) * 1024 * 1024
-                    elif mem_str.endswith("Gi"):
-                        # Convert gibibytes to bytes
-                        memory_bytes = int(mem_str[:-2]) * 1024 * 1024 * 1024
-                    elif mem_str.endswith("Ti"):
-                        # Convert tebibytes to bytes
-                        memory_bytes = int(mem_str[:-2]) * 1024 * 1024 * 1024 * 1024
-                    elif mem_str.endswith("Pi"):
-                        # Convert pebibytes to bytes
-                        memory_bytes = (
-                            int(mem_str[:-2]) * 1024 * 1024 * 1024 * 1024 * 1024
-                        )
-                    else:
-                        # Assume bytes
-                        memory_bytes = int(mem_str)
+                    memory_bytes = _parse_memory_bytes(usage.get("memory", "0"))
 
                     namespace_usage[namespace]["memory_bytes"] += memory_bytes
 
@@ -163,43 +170,9 @@ class KubernetesClient:
 
                     usage = container.get("usage", {})
 
-                    # Process CPU usage
-                    cpu_str = usage.get("cpu", "0")
-                    if cpu_str.endswith("n"):
-                        # Convert nanocores to millicores
-                        cpu_mcores = int(cpu_str[:-1]) / 1000000
-                    elif cpu_str.endswith("u"):
-                        # Convert microcores to millicores
-                        cpu_mcores = int(cpu_str[:-1]) / 1000
-                    elif cpu_str.endswith("m"):
-                        # Already in millicores
-                        cpu_mcores = int(cpu_str[:-1])
-                    else:
-                        # Cores to millicores
-                        cpu_mcores = float(cpu_str) * 1000
+                    cpu_mcores = _parse_cpu_mcores(usage.get("cpu", "0"))
 
-                    # Process memory usage
-                    mem_str = usage.get("memory", "0")
-                    if mem_str.endswith("Ki"):
-                        # Convert kibibytes to bytes
-                        memory_bytes = int(mem_str[:-2]) * 1024
-                    elif mem_str.endswith("Mi"):
-                        # Convert mebibytes to bytes
-                        memory_bytes = int(mem_str[:-2]) * 1024 * 1024
-                    elif mem_str.endswith("Gi"):
-                        # Convert gibibytes to bytes
-                        memory_bytes = int(mem_str[:-2]) * 1024 * 1024 * 1024
-                    elif mem_str.endswith("Ti"):
-                        # Convert tebibytes to bytes
-                        memory_bytes = int(mem_str[:-2]) * 1024 * 1024 * 1024 * 1024
-                    elif mem_str.endswith("Pi"):
-                        # Convert pebibytes to bytes
-                        memory_bytes = (
-                            int(mem_str[:-2]) * 1024 * 1024 * 1024 * 1024 * 1024
-                        )
-                    else:
-                        # Assume bytes
-                        memory_bytes = int(mem_str)
+                    memory_bytes = _parse_memory_bytes(usage.get("memory", "0"))
 
                     pod_usage.append(
                         {
