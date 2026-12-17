@@ -10,16 +10,22 @@ class CostModel:
 
     def _load_cost_config(self) -> Dict[str, Any]:
         """Load cost model configuration from YAML file"""
+        defaults = {
+            "currency": "USD",
+            "cpu_per_core_hour": 0.031,
+            "mem_per_gb_hour": 0.004,
+        }
         try:
             with open(self.config_path, "r") as f:
-                return yaml.safe_load(f)
+                loaded = yaml.safe_load(f)
         except FileNotFoundError:
             # Default configuration if file not found
-            return {
-                "currency": "USD",
-                "cpu_per_core_hour": 0.031,
-                "mem_per_gb_hour": 0.004,
-            }
+            return defaults
+
+        if not isinstance(loaded, dict):
+            return defaults
+
+        return {**defaults, **loaded}
 
     def compute_cost(self, usage_data: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """Compute cost for a list of usage data entries"""
