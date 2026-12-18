@@ -1,5 +1,11 @@
 """
-Cost forecasting and prediction service using simple linear regression
+Cost forecasting and prediction service using simple linear regression.
+
+One shared idea runs through every method here: costs are hourly. The
+regression fits cost against hours since the epoch, a daily forecast is
+one predicted hourly cost per day, and anything monthly or daily in the
+output is that hourly number scaled by 24 or 730. Keeping that unit in
+mind is what makes the multipliers below stop looking arbitrary.
 """
 
 from datetime import datetime
@@ -48,6 +54,8 @@ class ForecastService:
             timestamps.append(hours_since_epoch)
             costs.append(entry.get("total_cost", entry.get("hourly_cost", 0)))
 
+        # One feature only: the hour itself. The line is cost over time,
+        # so the slope comes out as cost change per hour.
         X = np.array(timestamps).reshape(-1, 1)
         y = np.array(costs)
 
@@ -59,7 +67,9 @@ class ForecastService:
         std_cost = np.std(costs)
         trend_slope = self.model.coef_[0]
 
-        # Determine trend direction
+        # Determine trend direction. The dead band is relative, not fixed:
+        # a slope under 0.1% of the mean cost per hour reads as noise on a
+        # large bill and as real movement on a small one if it were absolute.
         if abs(trend_slope) < mean_cost * 0.001:  # Less than 0.1% change per hour
             trend = "stable"
         elif trend_slope > 0:
@@ -87,12 +97,19 @@ class ForecastService:
             future_date = datetime.fromtimestamp(future_hour * 3600)
             forecast_dates.append(future_date.isoformat())
 
-        # Calculate monthly forecast (30 days)
+        # Calculate monthly forecast (30 days). forecast_costs holds one
+        # hourly rate per future day, so the monthly figure is the first
+        # 30 daily rates, each stretched across its 24 hours. With fewer
+        # than 30 forecast days requested this simply sums what exists.
         total_forecast_monthly = (
             sum(forecast_costs[:30]) * 24
         )  # Convert daily to monthly
 
-        # Calculate confidence interval (simple approach using std dev)
+        # Calculate confidence interval (simple approach using std dev).
+        # The band is one historical standard deviation either side of the
+        # forecast, flat across the whole horizon: a rough spread indicator,
+        # not a statistical interval, and the floor keeps it non-negative
+        # like the forecast itself.
         lower_bound = [max(0, cost - std_cost) for cost in forecast_costs]
         upper_bound = [cost + std_cost for cost in forecast_costs]
 
@@ -146,6 +163,9 @@ class ForecastService:
         exhaustion_date = None
 
         for day, daily_cost in enumerate(forecast["forecast_costs"], start=1):
+            # forecast_costs are hourly rates, so a day of runway costs
+            # the rate times 24. The first day the running total reaches
+            # the budget is the exhaustion day.
             cumulative_cost += daily_cost * 24  # Convert hourly to daily
 
             if cumulative_cost >= budget:
@@ -211,7 +231,8 @@ class ForecastService:
                 "current_data_points": len(historical_data),
             }
 
-        # Group by day of week
+        # Group by day of week and by hour of day in the same pass, so
+        # both views below come from one walk over the history.
         day_of_week_costs = {i: [] for i in range(7)}  # 0=Monday, 6=Sunday
         hour_of_day_costs = {i: [] for i in range(24)}
 
