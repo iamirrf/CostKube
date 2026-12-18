@@ -18,8 +18,10 @@ class CostModel:
         try:
             with open(self.config_path, "r") as f:
                 loaded = yaml.safe_load(f)
-        except FileNotFoundError:
-            # Default configuration if file not found
+        except (OSError, yaml.YAMLError):
+            # Default configuration if the file is missing, unreadable,
+            # or not valid YAML. A broken config file should fall back to
+            # the built in rates, not take pricing down at startup.
             return defaults
 
         if not isinstance(loaded, dict):
