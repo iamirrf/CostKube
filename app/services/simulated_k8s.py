@@ -83,6 +83,17 @@ class SimulatedKubernetesCluster:
         jitter = random.uniform(1 - variance, 1 + variance)
         return base_value * jitter
 
+    def _sample_workload(self, workload, time_variance: float):
+        """Sample one replica's jittered CPU (mcores) and memory (bytes)."""
+        cpu = self._add_random_jitter(
+            workload["cpu_base"] * time_variance, variance=0.20
+        )
+        memory = self._add_random_jitter(
+            workload["mem_base"] * 1024 * 1024,  # Convert MB to bytes
+            variance=0.10,
+        )
+        return cpu, memory
+
     def get_namespace_usage(self) -> List[Dict[str, Any]]:
         """Generate realistic namespace-level metrics"""
         time_variance = self._get_time_variance()
@@ -96,13 +107,7 @@ class SimulatedKubernetesCluster:
                 # Calculate total for all replicas
                 for _ in range(workload["replicas"]):
                     # Apply time-based variance and random jitter
-                    cpu = self._add_random_jitter(
-                        workload["cpu_base"] * time_variance, variance=0.20
-                    )
-                    memory = self._add_random_jitter(
-                        workload["mem_base"] * 1024 * 1024,  # Convert MB to bytes
-                        variance=0.10,
-                    )
+                    cpu, memory = self._sample_workload(workload, time_variance)
 
                     total_cpu += cpu
                     total_memory += memory
@@ -139,13 +144,7 @@ class SimulatedKubernetesCluster:
                     pod_name = f"{workload['name']}-{pod_suffix}"
 
                     # Apply time-based variance and random jitter
-                    cpu = self._add_random_jitter(
-                        workload["cpu_base"] * time_variance, variance=0.20
-                    )
-                    memory = self._add_random_jitter(
-                        workload["mem_base"] * 1024 * 1024,  # Convert MB to bytes
-                        variance=0.10,
-                    )
+                    cpu, memory = self._sample_workload(workload, time_variance)
 
                     pod_metrics.append(
                         {
