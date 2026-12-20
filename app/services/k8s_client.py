@@ -30,9 +30,10 @@ def _parse_cpu_mcores(cpu_str: str) -> float:
 def _parse_memory_bytes(mem_str: str) -> int:
     """Normalise one Kubernetes memory quantity string to bytes.
 
-    Ki, Mi, Gi, Ti and Pi scale up by powers of 1024, and a bare number is
-    already bytes. Raises ValueError on a malformed string, which the
-    callers already catch beside ApiException.
+    Ki, Mi, Gi, Ti and Pi scale up by powers of 1024, the decimal SI
+    suffixes K, M, G, T, P and E scale up by powers of 1000, and a bare
+    number is already bytes. Raises ValueError on a malformed string,
+    which the callers already catch beside ApiException.
     """
     if mem_str.endswith("Ki"):
         return int(mem_str[:-2]) * 1024
@@ -44,6 +45,11 @@ def _parse_memory_bytes(mem_str: str) -> int:
         return int(mem_str[:-2]) * 1024 * 1024 * 1024 * 1024
     if mem_str.endswith("Pi"):
         return int(mem_str[:-2]) * 1024 * 1024 * 1024 * 1024 * 1024
+    # Decimal SI suffixes (powers of 1000), the other form Kubernetes
+    # accepts beside the binary suffixes above.
+    for suffix, power in (("E", 6), ("P", 5), ("T", 4), ("G", 3), ("M", 2), ("K", 1)):
+        if mem_str.endswith(suffix):
+            return int(float(mem_str[:-1]) * 1000**power)
     # Assume bytes
     return int(mem_str)
 
