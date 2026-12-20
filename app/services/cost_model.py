@@ -1,10 +1,29 @@
+"""Cost model that turns Kubernetes usage into hourly and monthly costs.
+
+Rates come from a YAML config file and fall back to built in defaults
+when the file is missing, unreadable, or not valid YAML, so pricing
+keeps working on the default rates instead of failing at startup.
+"""
+
 from typing import Any, Dict, List
 
 import yaml
 
 
 class CostModel:
+    """Prices CPU and memory usage from a small set of hourly rates.
+
+    The rates live in cost_config under the keys currency,
+    cpu_per_core_hour, and mem_per_gb_hour, loaded once at construction
+    and then reused by every compute_cost call.
+    """
+
     def __init__(self, config_path: str = "config/cost_model.yaml"):
+        """Load the cost configuration from the YAML file at config_path.
+
+        The merged configuration is stored on cost_config, with built in
+        defaults filling any rate the file does not set.
+        """
         self.config_path = config_path
         self.cost_config = self._load_cost_config()
 
