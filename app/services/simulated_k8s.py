@@ -10,7 +10,14 @@ from typing import Any, Dict, List
 
 
 class SimulatedKubernetesCluster:
-    """Simulates a realistic Kubernetes cluster with time-varying metrics"""
+    """Simulates a realistic Kubernetes cluster with time-varying metrics.
+
+    The workload table is fixed at construction: four namespaces, each
+    with named workloads carrying a replica count plus base CPU and
+    memory figures. Every read samples those bases through the daily
+    cycle in _get_time_variance and a random jitter, so repeated reads
+    move like a live cluster while the shape of the data never changes.
+    """
 
     def __init__(self):
         self.start_time = time.time()
@@ -95,7 +102,13 @@ class SimulatedKubernetesCluster:
         return cpu, memory
 
     def get_namespace_usage(self) -> List[Dict[str, Any]]:
-        """Generate realistic namespace-level metrics"""
+        """Generate realistic namespace-level metrics.
+
+        Every replica of every workload in the namespace is sampled
+        once and summed, so the totals scale with replica count. CPU
+        comes back in millicores and memory in bytes, matching the real
+        client in app/services/k8s_client.py.
+        """
         time_variance = self._get_time_variance()
         namespace_metrics = []
 
@@ -123,7 +136,13 @@ class SimulatedKubernetesCluster:
         return namespace_metrics
 
     def get_pod_usage(self, namespace: str = None) -> List[Dict[str, Any]]:
-        """Generate realistic pod-level metrics"""
+        """Generate realistic pod-level metrics.
+
+        One entry per replica, named after its workload with a random
+        ten character suffix, like a real pod name. Passing a namespace
+        limits the result to that namespace; an unknown namespace falls
+        back to every namespace instead of returning nothing.
+        """
         time_variance = self._get_time_variance()
         pod_metrics = []
 
@@ -158,7 +177,12 @@ class SimulatedKubernetesCluster:
         return pod_metrics
 
     def get_cluster_info(self) -> Dict[str, Any]:
-        """Return simulated cluster information"""
+        """Return simulated cluster information.
+
+        The pod total is derived from the workload table on every call,
+        and uptime is measured from construction, so both stay honest
+        as the demo runs.
+        """
         return {
             "mode": "simulated",
             "cluster_name": "demo-cluster",
