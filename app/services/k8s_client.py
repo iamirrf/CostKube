@@ -35,16 +35,11 @@ def _parse_memory_bytes(mem_str: str) -> int:
     number is already bytes. Raises ValueError on a malformed string,
     which the callers already catch beside ApiException.
     """
-    if mem_str.endswith("Ki"):
-        return int(mem_str[:-2]) * 1024
-    if mem_str.endswith("Mi"):
-        return int(mem_str[:-2]) * 1024 * 1024
-    if mem_str.endswith("Gi"):
-        return int(mem_str[:-2]) * 1024 * 1024 * 1024
-    if mem_str.endswith("Ti"):
-        return int(mem_str[:-2]) * 1024 * 1024 * 1024 * 1024
-    if mem_str.endswith("Pi"):
-        return int(mem_str[:-2]) * 1024 * 1024 * 1024 * 1024 * 1024
+    # Binary suffixes (powers of 1024), in the same table shape as the
+    # decimal loop below.
+    for suffix, power in (("Ki", 1), ("Mi", 2), ("Gi", 3), ("Ti", 4), ("Pi", 5)):
+        if mem_str.endswith(suffix):
+            return int(mem_str[:-2]) * 1024**power
     # Decimal SI suffixes (powers of 1000), the other form Kubernetes
     # accepts beside the binary suffixes above.
     for suffix, power in (("E", 6), ("P", 5), ("T", 4), ("G", 3), ("M", 2), ("K", 1)):
