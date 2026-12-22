@@ -54,11 +54,13 @@ class CostModel:
 
         for item in usage_data:
             # Calculate CPU core hours (convert millicores to cores)
-            cpu_cores = item.get("cpu_mcores", 0) / 1000.0
+            # A null usage value reads as zero, the same as a missing key:
+            # one entry with a null field should not fail the whole run.
+            cpu_cores = (item.get("cpu_mcores") or 0) / 1000.0
             cpu_core_hours = cpu_cores  # Assuming we're calculating per hour
 
             # Calculate memory GB hours (convert bytes to GB)
-            memory_gb = item.get("memory_bytes", 0) / (1024**3)
+            memory_gb = (item.get("memory_bytes") or 0) / (1024**3)
             memory_gb_hours = memory_gb  # Assuming we're calculating per hour
 
             # Calculate costs
