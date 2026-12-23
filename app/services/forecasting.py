@@ -45,7 +45,12 @@ class ForecastService:
 
         for entry in historical_data:
             if isinstance(entry.get("timestamp"), str):
-                ts = datetime.fromisoformat(entry["timestamp"].replace("Z", "+00:00"))
+                try:
+                    ts = datetime.fromisoformat(entry["timestamp"].replace("Z", "+00:00"))
+                except ValueError:
+                    # One malformed timestamp should not lose the whole
+                    # forecast: skip that entry and keep the rest.
+                    continue
             else:
                 ts = entry.get("timestamp", datetime.now())
 
@@ -128,7 +133,7 @@ class ForecastService:
             "daily_change_rate": float(trend_slope * 24),
             "mean_historical_cost": float(mean_cost),
             "std_dev": float(std_cost),
-            "data_points_used": len(historical_data),
+            "data_points_used": len(timestamps),
             "timestamp": datetime.now().isoformat(),
         }
 
@@ -238,7 +243,12 @@ class ForecastService:
 
         for entry in historical_data:
             if isinstance(entry.get("timestamp"), str):
-                ts = datetime.fromisoformat(entry["timestamp"].replace("Z", "+00:00"))
+                try:
+                    ts = datetime.fromisoformat(entry["timestamp"].replace("Z", "+00:00"))
+                except ValueError:
+                    # Same rule as forecast_costs: skip the bad entry,
+                    # keep the rest of the analysis.
+                    continue
             else:
                 ts = entry.get("timestamp", datetime.now())
 
