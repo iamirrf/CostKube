@@ -28,7 +28,14 @@ class CostModel:
         self.cost_config = self._load_cost_config()
 
     def _load_cost_config(self) -> Dict[str, Any]:
-        """Load cost model configuration from YAML file"""
+        """Load cost model configuration from the YAML file.
+
+        Returns the built in defaults merged with whatever the file
+        sets, so a file that names only one rate still gets the
+        defaults for the rest. A missing, unreadable, or invalid file,
+        and a file whose top level is not a mapping, all return the
+        plain defaults.
+        """
         defaults = {
             "currency": "USD",
             "cpu_per_core_hour": 0.031,
@@ -49,7 +56,16 @@ class CostModel:
         return {**defaults, **loaded}
 
     def compute_cost(self, usage_data: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """Compute cost for a list of usage data entries"""
+        """Compute cost for a list of usage data entries.
+
+        Each entry is read for cpu_mcores (millicores, converted to
+        cores) and memory_bytes (converted to GB); a missing or null
+        value for either reads as zero. Every entry comes back as a
+        copy of the original plus cpu_core_hours and memory_gb_hours
+        for one hour, hourly_cost rounded to 4 places, and
+        monthly_cost, the hourly cost over 730 hours rounded to 2
+        places. The input entries themselves are not changed.
+        """
         result = []
 
         for item in usage_data:
