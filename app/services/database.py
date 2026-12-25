@@ -2,11 +2,15 @@
 Database service for storing historical metrics data
 """
 
+import logging
+
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import aiosqlite
+
+logger = logging.getLogger(__name__)
 
 
 class DatabaseService:
@@ -77,10 +81,27 @@ class DatabaseService:
 
             await db.commit()
 
+    @staticmethod
+    def _missing_fields(metric: Dict[str, Any], fields: tuple) -> List[str]:
+        """Names of required fields that are absent or None in one entry."""
+        return [field for field in fields if metric.get(field) is None]
+
     async def save_namespace_metrics(self, metrics: List[Dict[str, Any]]):
-        """Save namespace metrics snapshot"""
+        """Save namespace metrics snapshot.
+
+        One malformed entry is skipped with a warning instead of failing
+        the whole snapshot: the valid entries still commit.
+        """
+        required = ("namespace", "cpu_mcores", "memory_bytes", "hourly_cost", "monthly_cost")
         async with aiosqlite.connect(self.db_path) as db:
-            for metric in metrics:
+            for index, metric in enumerate(metrics):
+                missing = self._missing_fields(metric, required)
+                if missing:
+                    logger.warning(
+                        "Skipping namespace metric %d, missing fields: %s",
+                        index, ", ".join(missing),
+                    )
+                    continue
                 await db.execute(
                     """
                     INSERT INTO namespace_metrics
@@ -98,9 +119,21 @@ class DatabaseService:
             await db.commit()
 
     async def save_pod_metrics(self, metrics: List[Dict[str, Any]]):
-        """Save pod metrics snapshot"""
+        """Save pod metrics snapshot.
+
+        Malformed entries are skipped with a warning, same as namespace
+        metrics, so one bad pod entry cannot lose the whole snapshot.
+        """
+        required = ("namespace", "pod", "cpu_mcores", "memory_bytes", "hourly_cost", "monthly_cost")
         async with aiosqlite.connect(self.db_path) as db:
-            for metric in metrics:
+            for index, metric in enumerate(metrics):
+                missing = self._missing_fields(metric, required)
+                if missing:
+                    logger.warning(
+                        "Skipping pod metric %d, missing fields: %s",
+                        index, ", ".join(missing),
+                    )
+                    continue
                 await db.execute(
                     """
                     INSERT INTO pod_metrics
