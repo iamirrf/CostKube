@@ -4,13 +4,25 @@ Database service for storing historical metrics data
 
 import logging
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import aiosqlite
 
 logger = logging.getLogger(__name__)
+
+
+def _utcnow() -> datetime:
+    """Current UTC time as a naive datetime.
+
+    The metric tables stamp rows with SQLite CURRENT_TIMESTAMP, which is
+    UTC in the naive format the queries compare against. Building the
+    windows from local time shifted every window by the host timezone
+    offset, so the windows are built from UTC here and stay naive to
+    match the stored format exactly.
+    """
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class DatabaseService:
@@ -155,7 +167,7 @@ class DatabaseService:
         self, namespace: Optional[str] = None, hours: int = 24
     ) -> List[Dict[str, Any]]:
         """Get historical namespace metrics"""
-        since = datetime.now() - timedelta(hours=hours)
+        since = _utcnow() - timedelta(hours=hours)
 
         async with aiosqlite.connect(self.db_path) as db:
             db.row_factory = aiosqlite.Row
@@ -180,7 +192,7 @@ class DatabaseService:
 
     async def get_cost_trends(self, hours: int = 168) -> Dict[str, Any]:
         """Get cost trend data for charts (default: 7 days)"""
-        since = datetime.now() - timedelta(hours=hours)
+        since = _utcnow() - timedelta(hours=hours)
 
         async with aiosqlite.connect(self.db_path) as db:
             db.row_factory = aiosqlite.Row
@@ -211,7 +223,7 @@ class DatabaseService:
         self, limit: int = 10, hours: int = 24
     ) -> List[Dict[str, Any]]:
         """Get top namespaces by cost"""
-        since = datetime.now() - timedelta(hours=hours)
+        since = _utcnow() - timedelta(hours=hours)
 
         async with aiosqlite.connect(self.db_path) as db:
             db.row_factory = aiosqlite.Row
@@ -236,7 +248,7 @@ class DatabaseService:
 
     async def cleanup_old_data(self, days: int = 30):
         """Clean up data older than specified days"""
-        cutoff = datetime.now() - timedelta(days=days)
+        cutoff = _utcnow() - timedelta(days=days)
 
         async with aiosqlite.connect(self.db_path) as db:
             await db.execute(
