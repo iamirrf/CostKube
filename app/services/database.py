@@ -223,6 +223,11 @@ class DatabaseService:
         self, limit: int = 10, hours: int = 24
     ) -> List[Dict[str, Any]]:
         """Get top namespaces by cost"""
+        # SQLite treats a negative LIMIT as no limit at all, so a
+        # negative limit would return every namespace instead of a
+        # short top list. Clamp at zero: zero asks for an empty list,
+        # and positive limits pass through untouched.
+        limit = max(0, limit)
         since = _utcnow() - timedelta(hours=hours)
 
         async with aiosqlite.connect(self.db_path) as db:
