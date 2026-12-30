@@ -27,6 +27,13 @@ def _utcnow() -> datetime:
 
 class DatabaseService:
     def __init__(self, db_path: str = "data/costkube.db"):
+        """Point the service at one SQLite file.
+
+        The parent directory is created here, before any query runs,
+        so a first run on a fresh checkout or volume does not fail on
+        a missing folder. The tables themselves are created later, in
+        initialize, which every caller must await before querying.
+        """
         self.db_path = db_path
         # Ensure data directory exists
         Path(db_path).parent.mkdir(parents=True, exist_ok=True)
@@ -166,7 +173,13 @@ class DatabaseService:
     async def get_namespace_history(
         self, namespace: Optional[str] = None, hours: int = 24
     ) -> List[Dict[str, Any]]:
-        """Get historical namespace metrics"""
+        """Get historical namespace metrics, oldest first.
+
+        With a namespace, only that namespace's rows come back; with
+        None, every namespace in the window does. The window is the
+        last `hours` hours counting back from now, and each row is a
+        plain dict of the stored columns.
+        """
         since = _utcnow() - timedelta(hours=hours)
 
         async with aiosqlite.connect(self.db_path) as db:
