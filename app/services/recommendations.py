@@ -32,24 +32,33 @@ class RecommendationService:
         recommendations = []
         potential_savings = 0.0
 
+        # A missing or null usage value reads as zero, the same rule the
+        # cost model applies: one namespace entry with a thin usage dict
+        # gets a plain analysis instead of raising KeyError and taking
+        # the whole analyze_all_namespaces run down with it.
+        cpu_mcores = current_usage.get("cpu_mcores") or 0
+        memory_bytes = current_usage.get("memory_bytes") or 0
+
         # If no requested resources, use a conservative estimate (2x current usage)
         if not requested_resources:
             requested_resources = {
-                "cpu_mcores": current_usage["cpu_mcores"] * 2,
-                "memory_bytes": current_usage["memory_bytes"] * 2,
+                "cpu_mcores": cpu_mcores * 2,
+                "memory_bytes": memory_bytes * 2,
             }
+        requested_cpu = requested_resources.get("cpu_mcores") or 0
+        requested_memory = requested_resources.get("memory_bytes") or 0
 
         # CPU analysis
-        cpu_utilization = current_usage["cpu_mcores"] / max(
-            requested_resources["cpu_mcores"], 1
+        cpu_utilization = cpu_mcores / max(
+            requested_cpu, 1
         )
 
         if cpu_utilization < self.low_cpu_threshold:
             recommended_cpu = max(
-                current_usage["cpu_mcores"] * 1.3, 100
+                cpu_mcores * 1.3, 100
             )  # 30% headroom, min 100m
             cpu_savings = (
-                (requested_resources["cpu_mcores"] - recommended_cpu)
+                (requested_cpu - recommended_cpu)
                 / 1000
                 * 0.031
                 * 730
@@ -60,8 +69,8 @@ class RecommendationService:
                     "type": "CPU_OVERPROVISIONED",
                     "severity": "medium",
                     "resource": "CPU",
-                    "current_usage": current_usage["cpu_mcores"],
-                    "requested": requested_resources["cpu_mcores"],
+                    "current_usage": cpu_mcores,
+                    "requested": requested_cpu,
                     "recommended": recommended_cpu,
                     "utilization": cpu_utilization * 100,
                     "savings": cpu_savings,
@@ -76,15 +85,15 @@ class RecommendationService:
             potential_savings += cpu_savings
 
         elif cpu_utilization > self.high_cpu_threshold:
-            recommended_cpu = current_usage["cpu_mcores"] * 1.5  # 50% headroom
+            recommended_cpu = cpu_mcores * 1.5  # 50% headroom
 
             recommendations.append(
                 {
                     "type": "CPU_UNDERPROVISIONED",
                     "severity": "high",
                     "resource": "CPU",
-                    "current_usage": current_usage["cpu_mcores"],
-                    "requested": requested_resources["cpu_mcores"],
+                    "current_usage": cpu_mcores,
+                    "requested": requested_cpu,
                     "recommended": recommended_cpu,
                     "utilization": cpu_utilization * 100,
                     "savings": 0,
@@ -98,16 +107,16 @@ class RecommendationService:
             )
 
         # Memory analysis
-        memory_utilization = current_usage["memory_bytes"] / max(
-            requested_resources["memory_bytes"], 1
+        memory_utilization = memory_bytes / max(
+            requested_memory, 1
         )
 
         if memory_utilization < self.low_memory_threshold:
             recommended_memory = max(
-                current_usage["memory_bytes"] * 1.3, 128 * 1024 * 1024
+                memory_bytes * 1.3, 128 * 1024 * 1024
             )  # 30% headroom, min 128Mi
             memory_savings = (
-                (requested_resources["memory_bytes"] - recommended_memory)
+                (requested_memory - recommended_memory)
                 / (1024**3)
                 * 0.004
                 * 730
@@ -118,8 +127,8 @@ class RecommendationService:
                     "type": "MEMORY_OVERPROVISIONED",
                     "severity": "medium",
                     "resource": "Memory",
-                    "current_usage": current_usage["memory_bytes"],
-                    "requested": requested_resources["memory_bytes"],
+                    "current_usage": memory_bytes,
+                    "requested": requested_memory,
                     "recommended": recommended_memory,
                     "utilization": memory_utilization * 100,
                     "savings": memory_savings,
@@ -134,15 +143,15 @@ class RecommendationService:
             potential_savings += memory_savings
 
         elif memory_utilization > self.high_memory_threshold:
-            recommended_memory = current_usage["memory_bytes"] * 1.3  # 30% headroom
+            recommended_memory = memory_bytes * 1.3  # 30% headroom
 
             recommendations.append(
                 {
                     "type": "MEMORY_UNDERPROVISIONED",
                     "severity": "high",
                     "resource": "Memory",
-                    "current_usage": current_usage["memory_bytes"],
-                    "requested": requested_resources["memory_bytes"],
+                    "current_usage": memory_bytes,
+                    "requested": requested_memory,
                     "recommended": recommended_memory,
                     "utilization": memory_utilization * 100,
                     "savings": 0,
@@ -185,13 +194,13 @@ class RecommendationService:
         Returns:
             Idle resource information if found, None otherwise
         """
-        cpu = namespace_data["cpu_mcores"]
-        memory = namespace_data["memory_bytes"]
-        monthly_cost = namespace_data["monthly_cost"]
+        cpu = namespace_data.get("cpu_mcores") or 0
+        memory = namespace_data.get("memory_bytes") or 0
+        monthly_cost = namespace_data.get("monthly_cost") or 0
 
         if cpu < idle_threshold_cpu and memory < idle_threshold_memory:
             return {
-                "namespace": namespace_data["namespace"],
+                "namespace": namespace_data.get("namespace", "unknown"),
                 "type": "IDLE_RESOURCE",
                 "severity": "high",
                 "cpu_mcores": cpu,
